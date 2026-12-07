@@ -33,6 +33,8 @@ To update the laptop launcher, run `git -C ~/CodeSpringLauncher pull --ff-only`.
 
 ## What gets installed on the cluster?
 
-The launcher tries `bamdev1` first. In your cluster home directory it uses `~/CodeSpringApp` and `~/CodeSpringLab`, cloning whichever is missing. Your account needs SSH access to a login node and Git read access to both repositories from the cluster. On later launches it attempts a fast-forward update for clean server checkouts on `main` or `master`.
+The launcher tries `bamdev1` first. On every launch it fetches the published `main` branches of CodeSpringApp and CodeSpringLab, prints both commit IDs in Terminal, and starts that pair. The cluster account needs read access to both GitHub repositories. If an update check fails, the launcher reports the error and stops.
 
-The analysis software and project data stay on the cluster. Only this launcher repository is cloned onto your laptop.
+CodeSpring keeps its own software copies under `~/.codespring/runtime` on the cluster. Existing checkouts can stay anywhere and can contain local edits. Later launches reuse installed revisions. Previous revisions stay available to jobs that were submitted with those paths. Projects and results use their usual locations.
+
+**Upgrading an older launcher:** In the laptop launcher checkout, run `git pull --ff-only` once, then run `bash ./bin/codespring`. The terminal will print a line like `CodeSpringApp main @ …` and another for CodeSpringLab. Future App and Lab updates are automatic when you launch. If another command named `codespring` takes precedence on your PATH, use the updated checkout’s double-click launcher or its full script path.

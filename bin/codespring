@@ -8,15 +8,20 @@ config_file="$config_dir/config"
 umask 077
 mkdir -p "$config_dir"
 
-# Put this checkout last on PATH so existing commands keep their precedence.
+# Resolve links as well as PATH invocations to find this launcher's companion files.
+launcher_path=${BASH_SOURCE[0]}
+while [[ -L "$launcher_path" ]]; do
+    link=$(readlink "$launcher_path")
+    if [[ "$link" = /* ]]; then launcher_path=$link; else launcher_path=$(dirname -- "$launcher_path")/$link; fi
+done
+launcher_dir=$(cd -P -- "$(dirname -- "$launcher_path")" && pwd)
 install_path() {
-    local launcher_dir quoted_dir path_line profile login_profile current modified=false
-    launcher_dir=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd) || return 1
+    local quoted_dir path_line profile login_profile current modified=false
     case "$launcher_dir" in
         *:*|*$'\n'*) printf 'Cannot add this directory to PATH: %s\n' "$launcher_dir" >&2; return 1 ;;
     esac
     printf -v quoted_dir '%q' "$launcher_dir"
-    printf -v path_line 'case ":${PATH-}:" in *:%s:*) ;; *) export PATH="${PATH:+$PATH:}"%s ;; esac # CodeSpringLauncher' "$quoted_dir" "$quoted_dir"
+    printf -v path_line 'case "${PATH-}:" in %s:*) ;; *) export PATH=%s"${PATH:+:$PATH}" ;; esac # CodeSpringLauncher' "$quoted_dir" "$quoted_dir"
 
     local profiles=()
     local login_shell=${SHELL:-}
@@ -50,7 +55,7 @@ install_path() {
     done
     current=$(type -P codespring || true)
     if [[ -n "$current" && ! "$current" -ef "$launcher_dir/codespring" ]]; then
-        printf 'An existing codespring command takes precedence: %s\n' "$current" >&2
+        printf 'This terminal currently resolves codespring to %s. Open a new terminal to use the updated launcher.\n' "$current" >&2
     elif "$modified" || [[ "${1:-}" == --install-path ]]; then
         printf 'Open a new terminal and type codespring to launch.\n'
     fi
@@ -91,34 +96,7 @@ case "$OSTYPE" in
 esac
 
 start_on_cluster() {
-    ssh "${ssh_opts[@]}" "$1" bash -s <<'REMOTE'
-set -eu
-printf 'Connected to %s.\n' "$(hostname -s)" >&2
-for repo in CodeSpringApp CodeSpringLab; do
-    dir="$HOME/$repo"
-    if [[ ! -e "$dir" ]]; then
-        printf 'Installing %s...\n' "$repo"
-        git clone "https://github.com/jamesrouse1/$repo.git" "$dir"
-    elif [[ ! -e "$dir/.git" ]]; then
-        echo "Expected a Git checkout at $dir." >&2
-        exit 1
-    else
-        printf 'Checking %s...\n' "$repo"
-        branch=$(git -C "$dir" branch --show-current)
-        if [[ "$branch" == main || "$branch" == master ]]; then
-            changes=$(git -C "$dir" status --porcelain)
-            if [[ -z "$changes" ]]; then
-                git -C "$dir" pull --ff-only || echo "Using the installed $repo after update failed." >&2
-            else
-                echo "Using $repo with its local changes."
-            fi
-        fi
-    fi
-done >&2
-cd "$HOME/CodeSpringApp"
-printf 'Starting the CodeSpring server launcher...\n' >&2
-exec ./run_codespringweb.sh
-REMOTE
+    ssh "${ssh_opts[@]}" "$1" python3 - < "$launcher_dir/../libexec/start-on-cluster.py"
 }
 
 remote=''
