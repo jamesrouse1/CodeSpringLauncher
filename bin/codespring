@@ -137,6 +137,7 @@ token=${BASH_REMATCH[2]}
 local_port=$remote_port
 
 # Have SSH reserve the port itself. Try another if a local listener is using it.
+forward_errors=()
 for attempt in 1 2 3 4 5; do
     forward="127.0.0.1:$local_port:127.0.0.1:$remote_port"
     url="http://127.0.0.1:$local_port/?token=$token"
@@ -157,7 +158,10 @@ for attempt in 1 2 3 4 5; do
         fi
         cat "$tunnel_log" >&2
         grep -Eq 'Address already in use|cannot listen to port' "$tunnel_log" || fail 'The SSH tunnel closed.'
-    elif ssh "${ssh_opts[@]}" -o ExitOnForwardFailure=yes -O forward -L "$forward" "$remote"; then
+    elif forward_error=$(ssh "${ssh_opts[@]}" -o ExitOnForwardFailure=yes -O forward -L "$forward" "$remote" 2>&1); then
+        if [[ "$attempt" != 1 ]]; then
+            printf 'Connected using alternate local port %s.\n' "$local_port"
+        fi
         if [[ "$OSTYPE" == darwin* ]] && open "$url"; then
             printf 'CodeSpring opened in your browser.\n'
         elif [[ "$OSTYPE" != darwin* ]] && command -v xdg-open >/dev/null && xdg-open "$url"; then
@@ -166,7 +170,12 @@ for attempt in 1 2 3 4 5; do
             printf 'Open this private URL in your browser: %s\n' "$url"
         fi
         exit 0
+    else
+        forward_errors+=("Local port $local_port: $forward_error")
     fi
     local_port=$((49152 + RANDOM % 16384))
 done
+if ! "$windows"; then
+    printf '%s\n' "${forward_errors[@]}" >&2
+fi
 fail 'Could not open the local SSH tunnel.'
