@@ -6,11 +6,10 @@ Start CodeSpring from your laptop. The launcher signs in to a CSHL cluster node 
 
 Connect to the CSHL network or VPN. Open **Terminal** on macOS or **Git Bash** on Windows. Windows users need [Git for Windows](https://gitforwindows.org/) with its bundled OpenSSH client.
 
-Run these two commands on your laptop:
+Paste this command into your laptop terminal:
 
 ```bash
-git clone https://github.com/jamesrouse1/CodeSpringLauncher.git ~/CodeSpringLauncher
-bash ~/CodeSpringLauncher/bin/codespring
+git clone https://github.com/jamesrouse1/CodeSpringLauncher.git ~/CodeSpringLauncher && bash ~/CodeSpringLauncher/bin/codespring
 ```
 
 Enter your CSHL username when prompted and complete your usual SSH sign-in. The launcher remembers the username for future launches. On Windows, keep the launcher window open while using the app.
