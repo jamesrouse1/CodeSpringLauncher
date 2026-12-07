@@ -51,10 +51,25 @@ install_path() {
             modified=true
         fi
     done
+    # A child Bash cannot export PATH to the terminal that invoked it. For
+    # direct bash launches, use an existing personal PATH directory if present.
+    if ! type -P codespring >/dev/null; then
+        local dir
+        for dir in "$HOME/.local/bin" "$HOME/bin"; do
+            [[ ":$PATH:" == *":$dir:"* ]] || continue
+            if mkdir -p -- "$dir" && [[ ! -e "$dir/codespring" && ! -L "$dir/codespring" ]]; then
+                # Git Bash may copy symlinks, so install a forwarding script.
+                if (set -C; printf '#!/usr/bin/env bash\nexec bash %q "$@"\n' "$launcher_dir/codespring" > "$dir/codespring") &&
+                   chmod u+x "$dir/codespring"; then
+                    return 0
+                fi
+            fi
+        done
+    fi
     current=$(type -P codespring || true)
-    if [[ -n "$current" && ! "$current" -ef "$launcher_dir/codespring" ]]; then
+    if "$modified" && [[ -n "$current" && ! "$current" -ef "$launcher_dir/codespring" ]]; then
         printf 'This terminal currently resolves codespring to %s. Open a new terminal to use the updated launcher.\n' "$current" >&2
-    elif "$modified" || [[ "${1:-}" == --install-path ]]; then
+    elif [[ -z "$current" ]] && { "$modified" || [[ "${1:-}" == --install-path ]]; }; then
         printf 'Open a new terminal and type codespring to launch.\n'
     fi
 }

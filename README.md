@@ -9,14 +9,14 @@ Connect to the CSHL network or VPN. Open **Terminal** on macOS or **Git Bash** o
 Paste this command into your laptop terminal:
 
 ```bash
-git clone https://github.com/jamesrouse1/CodeSpringLauncher.git ~/CodeSpringLauncher && bash ~/CodeSpringLauncher/bin/codespring
+git clone https://github.com/jamesrouse1/CodeSpringLauncher.git ~/CodeSpringLauncher && source ~/CodeSpringLauncher/bin/codespring
 ```
 
 Enter your CSHL username when prompted and complete your usual SSH sign-in. The launcher remembers the username for future launches. On Windows, keep the launcher window open while using the app.
 
 ## Next time
 
-The first launch adds the checkout’s `bin` directory to your shell PATH. Open a new **Terminal** on macOS (zsh or Bash) or **Git Bash** on Windows and run:
+The first-launch command enables `codespring` in this terminal and saves it for future sessions. From any directory, run:
 
 ```bash
 codespring

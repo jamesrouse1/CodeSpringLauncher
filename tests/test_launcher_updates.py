@@ -48,6 +48,19 @@ class LauncherUpdates(unittest.TestCase):
             git(work, "clone", "-q", URL, str(clone))
             entry = clone / "bin/codespring"
             self.assertEqual(launch(entry).stdout.strip(), "first " + str(entry.parent))
+            # The one-line install must leave the bare command available in the
+            # calling shell, from a different directory, without a new terminal.
+            shells = ["bash"] + (["zsh"] if shutil.which("zsh") else [])
+            for shell in shells:
+                with self.subTest(shell=shell):
+                    shell_env = dict(env, PATH=os.pathsep.join(
+                        d for d in os.get_exec_path(env) if not (Path(d) / "codespring").exists()))
+                    result = subprocess.run(
+                        [shell, "-c", 'command -v codespring && exit 1; '
+                         'source "$1" && command -v codespring && codespring', "test", str(entry)],
+                        cwd=work, env=shell_env, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.splitlines()[-2:], [str(entry), "first " + str(entry.parent)])
             expected = publish("second")
             self.assertEqual(launch(entry).stdout.strip(), "second " + str(entry.parent))
             self.assertEqual(git(clone, "rev-parse", "HEAD"), expected)

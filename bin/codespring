@@ -1,5 +1,24 @@
 #!/usr/bin/env bash
 # Stable laptop entry point. Hand off to the current release before opening SSH.
+# When sourced during installation, expose the command in the calling shell.
+# Run the launcher in its own Bash so its shell options, traps and exit status
+# never replace the user's interactive session.
+if [[ -n ${ZSH_VERSION:-} && ${ZSH_EVAL_CONTEXT:-} == *:file ]] ||
+   [[ -n ${BASH_VERSION:-} && ${BASH_SOURCE[0]} != "$0" ]]; then
+    if [[ -n ${ZSH_VERSION:-} ]]; then
+        _codespring_entry=${(%):-%x}
+    else
+        _codespring_entry=${BASH_SOURCE[0]}
+    fi
+    _codespring_bin=$(cd -P -- "$(dirname -- "$_codespring_entry")" && pwd) || return 1
+    case "$PATH:" in "$_codespring_bin":*) ;; *) export PATH="$_codespring_bin:$PATH" ;; esac
+    unset _codespring_entry _codespring_bin
+    command codespring --install-path || return $?
+    [[ "${1:-}" != --install-path ]] || return 0
+    command codespring "$@"
+    return $?
+fi
+
 set -eu
 # Resolve links as well as PATH invocations to find this launcher's companion files.
 launcher_path=${BASH_SOURCE[0]}
