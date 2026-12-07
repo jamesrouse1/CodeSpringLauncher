@@ -12,6 +12,18 @@ Paste this command into your laptop terminal:
 git clone https://github.com/jamesrouse1/CodeSpringLauncher.git ~/CodeSpringLauncher && bash ~/CodeSpringLauncher/bin/codespring
 ```
 
+A fresh clone gets the current launcher, which updates both App and Lab on the cluster immediately. If you want one command you can also repeat on a laptop that already has the standard launcher clone, use this from any directory:
+
+```bash
+launcher="$HOME/CodeSpringLauncher"
+url="https://github.com/jamesrouse1/CodeSpringLauncher.git"
+if [ -e "$launcher/.git" ]; then
+  git -C "$launcher" pull --ff-only "$url" main
+else
+  git clone --branch main "$url" "$launcher"
+fi && bash "$launcher/bin/codespring"
+```
+
 Enter your CSHL username when prompted and complete your usual SSH sign-in. The launcher remembers the username for future launches. On Windows, keep the launcher window open while using the app.
 
 ## Next time
