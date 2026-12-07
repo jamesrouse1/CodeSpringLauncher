@@ -85,21 +85,25 @@ case "$OSTYPE" in
         ;;
     *)
         windows=false
-        ssh_opts+=(-o ControlMaster=auto -o ControlPersist=10m -o "ControlPath=$config_dir/ssh-%C")
+        # Share the startup connection with this launch's tunnel only.
+        ssh_opts+=(-o ControlMaster=auto -o ControlPersist=10m -o "ControlPath=$config_dir/ssh-$$-%C")
         ;;
 esac
 
 start_on_cluster() {
     ssh "${ssh_opts[@]}" "$1" bash -s <<'REMOTE'
 set -eu
+printf 'Connected to %s.\n' "$(hostname -s)" >&2
 for repo in CodeSpringApp CodeSpringLab; do
     dir="$HOME/$repo"
     if [[ ! -e "$dir" ]]; then
+        printf 'Installing %s...\n' "$repo"
         git clone "https://github.com/jamesrouse1/$repo.git" "$dir"
     elif [[ ! -e "$dir/.git" ]]; then
         echo "Expected a Git checkout at $dir." >&2
         exit 1
     else
+        printf 'Checking %s...\n' "$repo"
         branch=$(git -C "$dir" branch --show-current)
         if [[ "$branch" == main || "$branch" == master ]]; then
             changes=$(git -C "$dir" status --porcelain)
@@ -112,13 +116,14 @@ for repo in CodeSpringApp CodeSpringLab; do
     fi
 done >&2
 cd "$HOME/CodeSpringApp"
+printf 'Starting the CodeSpring server launcher...\n' >&2
 exec ./run_codespringweb.sh
 REMOTE
 }
 
 remote=''
 for host in bamdev1 bamdev2 bamdev3; do
-    printf 'Connecting to %s and starting CodeSpring...\n' "$host"
+    printf 'Connecting to %s...\n' "$host"
     if output=$(start_on_cluster "$username@$host"); then
         remote="$username@$host"
         break
