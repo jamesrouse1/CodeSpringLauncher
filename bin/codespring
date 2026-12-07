@@ -8,6 +8,60 @@ config_file="$config_dir/config"
 umask 077
 mkdir -p "$config_dir"
 
+# Put this checkout last on PATH so existing commands keep their precedence.
+install_path() {
+    local launcher_dir quoted_dir path_line profile login_profile current modified=false
+    launcher_dir=$(cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd) || return 1
+    case "$launcher_dir" in
+        *:*|*$'\n'*) printf 'Cannot add this directory to PATH: %s\n' "$launcher_dir" >&2; return 1 ;;
+    esac
+    printf -v quoted_dir '%q' "$launcher_dir"
+    printf -v path_line 'case ":${PATH-}:" in *:%s:*) ;; *) export PATH="${PATH:+$PATH:}"%s ;; esac # CodeSpringLauncher' "$quoted_dir" "$quoted_dir"
+
+    local profiles=()
+    local login_shell=${SHELL:-}
+    case "$OSTYPE:${login_shell##*/}" in
+        msys*:*|mingw*:*|cygwin*:*|*:bash)
+            # Bash reads only the first existing login profile; interactive
+            # non-login shells read .bashrc instead.
+            login_profile="$HOME/.bash_profile"
+            for profile in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
+                if [[ -f "$profile" ]]; then login_profile=$profile; break; fi
+            done
+            profiles=("$login_profile" "$HOME/.bashrc")
+            ;;
+        *:zsh|darwin*:)
+            profiles=("${ZDOTDIR:-$HOME}/.zshrc")
+            ;;
+        *)
+            printf 'For the codespring command, add %s to your shell PATH.\n' "$launcher_dir" >&2
+            return 1
+            ;;
+    esac
+    for profile in "${profiles[@]}"; do
+        if [[ -e "$profile" && ! -f "$profile" ]]; then
+            printf 'Cannot update shell profile %s\n' "$profile" >&2
+            return 1
+        fi
+        if [[ ! -e "$profile" ]] || ! grep -Fqx -- "$path_line" "$profile"; then
+            printf '\n%s\n' "$path_line" >> "$profile" || return 1
+            modified=true
+        fi
+    done
+    current=$(type -P codespring || true)
+    if [[ -n "$current" && ! "$current" -ef "$launcher_dir/codespring" ]]; then
+        printf 'An existing codespring command takes precedence: %s\n' "$current" >&2
+    elif "$modified" || [[ "${1:-}" == --install-path ]]; then
+        printf 'Open a new terminal and type codespring to launch.\n'
+    fi
+}
+
+if [[ "${1:-}" == --install-path ]]; then
+    install_path --install-path
+    exit
+fi
+install_path || printf 'Continuing with the launcher at its current path.\n' >&2
+
 # Read the username format written by earlier launchers as plain text.
 username=${CSHL_USER:-}
 if [[ -z "$username" && -f "$config_file" ]]; then

@@ -16,14 +16,20 @@ Enter your CSHL username when prompted and complete your usual SSH sign-in. The 
 
 ## Next time
 
-Double-click the launcher in your **CodeSpringLauncher** folder, or run `bash ~/CodeSpringLauncher/bin/codespring` again.
+The first launch adds the checkout’s `bin` directory to your shell PATH. Open a new **Terminal** on macOS (zsh or Bash) or **Git Bash** on Windows and run:
+
+```bash
+codespring
+```
+
+Keep the launcher checkout in place. You can also double-click the launcher in that folder.
 
 | Laptop | Double-click |
 | --- | --- |
 | macOS | Launch CodeSpring.command |
 | Windows | Launch CodeSpring.cmd |
 
-To update the laptop launcher, run `git -C ~/CodeSpringLauncher pull --ff-only`.
+To update the laptop launcher, run `git -C ~/CodeSpringLauncher pull --ff-only`. To enable the command after updating an older installation without starting a cluster session, run `bash ~/CodeSpringLauncher/bin/codespring --install-path` once.
 
 ## What gets installed on the cluster?
 
