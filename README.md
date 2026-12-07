@@ -12,18 +12,6 @@ Paste this command into your laptop terminal:
 git clone https://github.com/jamesrouse1/CodeSpringLauncher.git ~/CodeSpringLauncher && bash ~/CodeSpringLauncher/bin/codespring
 ```
 
-A fresh clone gets the current launcher, which updates both App and Lab on the cluster immediately. If you want one command you can also repeat on a laptop that already has the standard launcher clone, use this from any directory:
-
-```bash
-launcher="$HOME/CodeSpringLauncher"
-url="https://github.com/jamesrouse1/CodeSpringLauncher.git"
-if [ -e "$launcher/.git" ]; then
-  git -C "$launcher" pull --ff-only "$url" main
-else
-  git clone --branch main "$url" "$launcher"
-fi && bash "$launcher/bin/codespring"
-```
-
 Enter your CSHL username when prompted and complete your usual SSH sign-in. The launcher remembers the username for future launches. On Windows, keep the launcher window open while using the app.
 
 ## Next time
@@ -41,7 +29,7 @@ Keep the launcher checkout in place. You can also double-click the launcher in t
 | macOS | Launch CodeSpring.command |
 | Windows | Launch CodeSpring.cmd |
 
-To update the laptop launcher, run `git -C ~/CodeSpringLauncher pull --ff-only`. To enable the command after updating an older installation without starting a cluster session, run `bash ~/CodeSpringLauncher/bin/codespring --install-path` once.
+Each normal launch checks GitHub for the current CodeSpringLauncher `main` and runs it immediately. A clean standard clone fast-forwards in place. ZIP installations, forks and edited checkouts run the published launcher from a temporary directory. The terminal prints the launcher commit before it connects to the cluster. If the check fails, the launch stops.
 
 ## What gets installed on the cluster?
 
@@ -49,4 +37,4 @@ The launcher tries `bamdev1` first. On every launch it fetches the published `ma
 
 CodeSpring keeps its own software copies under `~/.codespring/runtime` on the cluster. Existing checkouts can stay anywhere and can contain local edits. Later launches reuse installed revisions. Previous revisions stay available to jobs that were submitted with those paths. Projects and results use their usual locations.
 
-**Upgrading an older launcher:** In the laptop launcher checkout, run `git pull --ff-only` once, then run `bash ./bin/codespring`. The terminal will print a line like `CodeSpringApp main @ …` and another for CodeSpringLab. Future App and Lab updates are automatic when you launch. If another command named `codespring` takes precedence on your PATH, use the updated checkout’s double-click launcher or its full script path.
+**Existing installations from before launcher self-updates:** Upgrade once with `git -C ~/CodeSpringLauncher pull --ff-only` (or download the current ZIP). After that, use `codespring` or the double-click launcher for updates to all three components.

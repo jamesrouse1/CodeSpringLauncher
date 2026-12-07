@@ -1,13 +1,6 @@
 #!/usr/bin/env bash
-# Laptop entry point. Analysis software and data stay on the cluster.
+# Stable laptop entry point. Hand off to the current release before opening SSH.
 set -eu
-
-fail() { printf 'CodeSpring: %s\n' "$*" >&2; exit 1; }
-config_dir="$HOME/.codespring"
-config_file="$config_dir/config"
-umask 077
-mkdir -p "$config_dir"
-
 # Resolve links as well as PATH invocations to find this launcher's companion files.
 launcher_path=${BASH_SOURCE[0]}
 while [[ -L "$launcher_path" ]]; do
@@ -15,150 +8,36 @@ while [[ -L "$launcher_path" ]]; do
     if [[ "$link" = /* ]]; then launcher_path=$link; else launcher_path=$(dirname -- "$launcher_path")/$link; fi
 done
 launcher_dir=$(cd -P -- "$(dirname -- "$launcher_path")" && pwd)
-install_path() {
-    local quoted_dir path_line profile login_profile current modified=false
-    case "$launcher_dir" in
-        *:*|*$'\n'*) printf 'Cannot add this directory to PATH: %s\n' "$launcher_dir" >&2; return 1 ;;
-    esac
-    printf -v quoted_dir '%q' "$launcher_dir"
-    printf -v path_line 'case "${PATH-}:" in %s:*) ;; *) export PATH=%s"${PATH:+:$PATH}" ;; esac # CodeSpringLauncher' "$quoted_dir" "$quoted_dir"
 
-    local profiles=()
-    local login_shell=${SHELL:-}
-    case "$OSTYPE:${login_shell##*/}" in
-        msys*:*|mingw*:*|cygwin*:*|*:bash)
-            # Bash reads only the first existing login profile; interactive
-            # non-login shells read .bashrc instead.
-            login_profile="$HOME/.bash_profile"
-            for profile in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
-                if [[ -f "$profile" ]]; then login_profile=$profile; break; fi
-            done
-            profiles=("$login_profile" "$HOME/.bashrc")
-            ;;
-        *:zsh|darwin*:)
-            profiles=("${ZDOTDIR:-$HOME}/.zshrc")
-            ;;
-        *)
-            printf 'For the codespring command, add %s to your shell PATH.\n' "$launcher_dir" >&2
-            return 1
-            ;;
-    esac
-    for profile in "${profiles[@]}"; do
-        if [[ -e "$profile" && ! -f "$profile" ]]; then
-            printf 'Cannot update shell profile %s\n' "$profile" >&2
-            return 1
-        fi
-        if [[ ! -e "$profile" ]] || ! grep -Fqx -- "$path_line" "$profile"; then
-            printf '\n%s\n' "$path_line" >> "$profile" || return 1
-            modified=true
-        fi
-    done
-    current=$(type -P codespring || true)
-    if [[ -n "$current" && ! "$current" -ef "$launcher_dir/codespring" ]]; then
-        printf 'This terminal currently resolves codespring to %s. Open a new terminal to use the updated launcher.\n' "$current" >&2
-    elif "$modified" || [[ "${1:-}" == --install-path ]]; then
-        printf 'Open a new terminal and type codespring to launch.\n'
+launch_current() (
+    root=$(cd -- "$launcher_dir/.." && pwd -P)
+    url=https://github.com/jamesrouse1/CodeSpringLauncher.git
+    if [[ "${1:-}" == --install-path ]]; then
+        exec bash "$root/libexec/launch" "$launcher_dir" "$@"
     fi
-}
 
-if [[ "${1:-}" == --install-path ]]; then
-    install_path --install-path
-    exit
-fi
-install_path || printf 'Continuing with the launcher at its current path.\n' >&2
-
-# Read the username format written by earlier launchers as plain text.
-username=${CSHL_USER:-}
-if [[ -z "$username" && -f "$config_file" ]]; then
-    username=$(sed -n 's/^CSHL_USER="\([a-zA-Z0-9._-]*\)"$/\1/p' "$config_file")
-fi
-if [[ -z "$username" ]]; then
-    read -r -p 'CSHL username: ' username || fail 'Enter your CSHL username in Terminal.'
-    [[ "$username" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || fail 'Invalid username.'
-    printf 'CSHL_USER="%s"\n' "$username" > "$config_file"
-fi
-[[ "$username" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]] || fail 'Invalid username.'
-
-ssh_opts=(-o ConnectTimeout=8 -o ServerAliveInterval=60 -o ServerAliveCountMax=3)
-case "$OSTYPE" in
-    msys*|mingw*|cygwin*)
-        windows=true
-        # Use the OpenSSH shipped with Git Bash; native ssh.exe has different options.
-        ssh_version=$(ssh -V 2>&1) || fail 'Install Git for Windows with its bundled OpenSSH client.'
-        [[ "$ssh_version" != *OpenSSH_for_Windows* ]] || fail 'Use Git Bash with the bundled OpenSSH client.'
-        ssh_opts+=(-S none)
-        ;;
-    *)
-        windows=false
-        # Share the startup connection with this launch's tunnel only.
-        ssh_opts+=(-o ControlMaster=auto -o ControlPersist=10m -o "ControlPath=$config_dir/ssh-$$-%C")
-        ;;
-esac
-
-start_on_cluster() {
-    ssh "${ssh_opts[@]}" "$1" python3 - < "$launcher_dir/../libexec/start-on-cluster.py"
-}
-
-remote=''
-for host in bamdev1 bamdev2 bamdev3; do
-    printf 'Connecting to %s...\n' "$host"
-    if output=$(start_on_cluster "$username@$host"); then
-        remote="$username@$host"
-        break
-    else
-        result=$?
-        printf '%s\n' "$output" >&2
-        [[ "$result" == 255 ]] || fail 'The server launcher failed.'
+    printf 'Checking CodeSpringLauncher main...\n' >&2
+    if [[ -e "$root/.git" ]]; then
+        branch=$(git -C "$root" symbolic-ref --short -q HEAD || true)
+        origin=$(git -C "$root" config --get remote.origin.url || true)
+        if [[ "$branch" == main && "$origin" == "$url" && -z "$(git -C "$root" status --porcelain)" ]]; then
+            git -C "$root" fetch --quiet --no-tags origin refs/heads/main
+            revision=$(git -C "$root" rev-parse FETCH_HEAD)
+            if git -C "$root" merge-base --is-ancestor HEAD "$revision"; then
+                git -C "$root" merge --ff-only --quiet "$revision"
+                printf 'CodeSpringLauncher main @ %.12s\n' "$revision" >&2
+                exec bash "$root/libexec/launch" "$launcher_dir" "$@"
+            fi
+        fi
     fi
-done
-[[ -n "$remote" ]] || fail 'Could not connect. Check your CSHL network or VPN connection and SSH access to bamdev.'
 
-url_pattern='http://localhost:([0-9]{1,5})/\?token=([0-9a-f]{64})'
-[[ "$output" =~ $url_pattern ]] || fail 'The server launcher did not return a private CodeSpring URL.'
-remote_port=${BASH_REMATCH[1]}
-token=${BASH_REMATCH[2]}
-local_port=$remote_port
+    # ZIP installations and working copies with local changes run the official
+    # launcher from a separate checkout. Keep the permanent entry point on PATH.
+    stage=$(mktemp -d "${TMPDIR:-/tmp}/codespring-launch.XXXXXXXX")
+    trap 'rm -rf -- "$stage"' EXIT
+    git clone --quiet --depth 1 --single-branch --branch main "$url" "$stage/release"
+    printf 'CodeSpringLauncher main @ %.12s\n' "$(git -C "$stage/release" rev-parse HEAD)" >&2
+    bash "$stage/release/libexec/launch" "$launcher_dir" "$@"
+)
 
-# Have SSH reserve the port itself. Try another if a local listener is using it.
-forward_errors=()
-for attempt in 1 2 3 4 5; do
-    forward="127.0.0.1:$local_port:127.0.0.1:$remote_port"
-    url="http://127.0.0.1:$local_port/?token=$token"
-    if "$windows"; then
-        # Open the browser only after SSH has authenticated and bound the port.
-        # Keep SSH in the foreground so closing the session also closes the tunnel.
-        if [[ "$attempt" == 1 ]]; then
-            printf 'Opening the tunnel. Complete any SSH prompt and keep this window open while using CodeSpring.\n'
-            tunnel_log=$(mktemp "$config_dir/tunnel.XXXXXXXX")
-            trap 'rm -f "$tunnel_log"' EXIT
-        fi
-        : > "$tunnel_log"
-        if CODESPRING_LOCAL_URL="$url" LC_ALL=C ssh "${ssh_opts[@]}" -E "$tunnel_log" \
-                -o ExitOnForwardFailure=yes -o PermitLocalCommand=yes \
-                -o 'LocalCommand=rundll32.exe url.dll,FileProtocolHandler "$CODESPRING_LOCAL_URL" || echo "Open in your browser: $CODESPRING_LOCAL_URL"' \
-                -N -L "$forward" "$remote"; then
-            exit 0
-        fi
-        cat "$tunnel_log" >&2
-        grep -Eq 'Address already in use|cannot listen to port' "$tunnel_log" || fail 'The SSH tunnel closed.'
-    elif forward_error=$(ssh "${ssh_opts[@]}" -o ExitOnForwardFailure=yes -O forward -L "$forward" "$remote" 2>&1); then
-        if [[ "$attempt" != 1 ]]; then
-            printf 'Connected using alternate local port %s.\n' "$local_port"
-        fi
-        if [[ "$OSTYPE" == darwin* ]] && open "$url"; then
-            printf 'CodeSpring opened in your browser.\n'
-        elif [[ "$OSTYPE" != darwin* ]] && command -v xdg-open >/dev/null && xdg-open "$url"; then
-            printf 'CodeSpring opened in your browser.\n'
-        else
-            printf 'Open this private URL in your browser: %s\n' "$url"
-        fi
-        exit 0
-    else
-        forward_errors+=("Local port $local_port: $forward_error")
-    fi
-    local_port=$((49152 + RANDOM % 16384))
-done
-if ! "$windows"; then
-    printf '%s\n' "${forward_errors[@]}" >&2
-fi
-fail 'Could not open the local SSH tunnel.'
+launch_current "$@"
