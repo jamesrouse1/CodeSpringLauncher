@@ -1,4 +1,5 @@
 """Run on a cluster login node, with this file supplied over SSH on stdin."""
+from concurrent.futures import ThreadPoolExecutor
 import fcntl
 import os
 from pathlib import Path
@@ -22,7 +23,8 @@ def install_main(root, name):
 
     # Only this updater uses the source cache. Shiny and worker jobs use the
     # revision-specific paths below, so later updates can run alongside them.
-    git(source, "init", "--quiet")
+    if not (source / ".git").is_dir():
+        git(source, "init", "--quiet")
     print("Checking {} main...".format(name), file=sys.stderr, flush=True)
     git(source, "fetch", "--quiet", "--depth=1", "--no-tags", url, "refs/heads/main")
     revision = git(source, "rev-parse", "--verify", "FETCH_HEAD^{commit}")
@@ -55,8 +57,11 @@ def main():
     # server launcher has returned its URL. Child jobs do not inherit the lock.
     with (root / "launch.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        app = install_main(root, "CodeSpringApp")
-        lab = install_main(root, "CodeSpringLab")
+        # Each repository has its own cache and release directory. Wait for both
+        # remote checks before handing their revision-specific paths to Shiny.
+        with ThreadPoolExecutor(max_workers=2) as updates:
+            app, lab = updates.map(lambda name: install_main(root, name),
+                                   ("CodeSpringApp", "CodeSpringLab"))
         os.umask(original_umask)
         env = dict(os.environ, CSL_CODESPRINGLAB_ROOT=str(lab))
         subprocess.run([str(app / "run_codespringweb.sh")], cwd=str(app), env=env, check=True)
