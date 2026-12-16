@@ -75,6 +75,20 @@ def hub_call(name, *args):
     return json.loads(result.stdout.strip().splitlines()[-1])
 
 
+def cluster_message(result):
+    """One line on the Hub's cluster setup (Claude Code sessions that run on the cluster read the
+    cluster's own settings). result is "changed", "already set up" or "failed: <reason>"."""
+    if result == "changed":
+        return ("Set up Claude on the cluster too: new Code sessions there can use BSR Agent "
+                "(sessions already open need restarting).")
+    if result == "already set up":
+        return "Claude on the cluster was already set up."
+    if isinstance(result, str) and result.startswith("failed:"):
+        return ("Could not set up Claude on the cluster ({}). Use the Set up button under "
+                "Claude on the cluster on the Connect page.".format(result[len("failed:"):].strip()))
+    return "Claude on the cluster: use the Set up button on the Connect page."
+
+
 def open_hub():
     print("Starting CodeSpringHub...", file=sys.stderr, flush=True)
     return hub_call("open_portal")["link"]
@@ -90,9 +104,12 @@ def main():
         print("CodeSpringClaude: {}".format(json.dumps(hub_call("claude_config", host, laptop))), flush=True)
         return
     if mode == "claude-done":
-        # Claude Desktop is set up: the Hub remembers it and opens its Settings page.
+        # Claude Desktop is set up: the Hub remembers it, sets up Claude on the cluster too, and
+        # opens its Connect page.
         laptop, host = sys.argv[2], sys.argv[3]
-        print("CodeSpringHub: {}".format(hub_call("claude_done", host, laptop)["link"]), flush=True)
+        done = hub_call("claude_done", host, laptop)
+        print(cluster_message(done.get("cluster")), file=sys.stderr, flush=True)
+        print("CodeSpringHub: {}".format(done["link"]), flush=True)
         print("CodeSpringAppPort: {}".format(20000 + os.getuid() % 20000), flush=True)
         return
     if mode == "hub":
